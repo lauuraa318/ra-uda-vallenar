@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Realidad aumentada - UDA Vallenar</title>
+
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+  <style>
+    html, body {
+      margin: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+    a-scene { position: fixed; inset: 0; }
+    #estado {
+      position: fixed; top: 10px; left: 10px; right: 10px;
+      z-index: 10001; padding: 10px 12px; border-radius: 8px;
+      background: rgba(0,0,0,.76); color: white; font-size: 14px;
+      pointer-events: none; text-align: center;
+    }
+    #panel {
+      display: none; position: fixed; left: 10px; right: 10px; bottom: 10px;
+      z-index: 10002; background: #fff; color: #222;
+      padding: 14px 16px 18px; border-radius: 14px;
+      max-height: 45%; overflow: auto; box-shadow: 0 3px 18px #0006;
+      touch-action: pan-y;
+    }
+    #panel h2 { margin: 0 0 8px; font-size: 19px; }
+    #panel p { margin: 5px 0; font-size: 14px; line-height: 1.35; }
+    #cerrar {
+      float: right; border: 0; background: #eee; border-radius: 7px;
+      padding: 8px 12px; font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="estado">Iniciando realidad aumentada…</div>
+
+<div id="panel">
+  <button id="cerrar" type="button">Cerrar</button>
+  <h2 id="p-nombre"></h2>
+  <p id="p-uso"></p>
+  <p><b>Capacidad:</b> <span id="p-cap"></span></p>
+  <p><b>Seguridad:</b> <span id="p-seg"></span></p>
+  <p id="p-gen" style="color:#555"></p>
+</div>
+
+<a-scene
+  mindar-image="imageTargetSrc: ./marcador.mind; autoStart: true; filterMinCF: 0.0001; filterBeta: 1000; warmupTolerance: 5; missTolerance: 10;"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+  renderer="colorManagement: true;"
+  embedded>
+
+  <a-light type="ambient" intensity="1.2"></a-light>
+  <a-light type="directional" position="0.5 1 1" intensity="0.7"></a-light>
+
+  <a-camera
+    id="cam"
+    position="0 0 0"
+    look-controls="enabled: false"
+    cursor="rayOrigin: mouse; fuse: false"
+    raycaster="far: 1000; objects: .clickable">
+  </a-camera>
+
+  <a-entity id="objetivo" mindar-image-target="targetIndex: 0">
+    <a-entity id="maqueta" rotation="90 0 0" scale="0.125 0.125 0.125">
+      <a-entity id="contenido" position="-5509 0 1142.35">
+        <!-- Pivote centrado: el modelo y los puntos giran juntos 90 grados antihorario. -->
+        <a-entity id="conjunto-girado" position="5504.95 7.5 -1138.6" rotation="0 90 0">
+          <a-gltf-model
+            id="modelo"
+            src="./modelo.glb"
+            position="-5504.95 -7.5 1138.6"
+            scale="1 1 1"
+            visible="true">
+          </a-gltf-model>
+        </a-entity>
+      </a-entity>
+    </a-entity>
+  </a-entity>
+</a-scene>
+
+<script>
+/* ===================== CONFIGURACIÓN ===================== */
+const RADIO_PIN = 0.8;
+const GENERAL = "Aforo: 24 personas | Horario: lun a vie 09:30 a 18:00";
+
+const ITEMS = [
+  {
+    n: "Impresión 3D", bx: 5521.2, by: 1165.6, bz: 12,
+    uso: "Imprimir modelos 3D.",
+    cap: "4 impresoras.",
+    seg: "Nada."
+  },
+  {
+    n: "Perforación", bx: 5499.6, by: 1151.2, bz: 12.1,
+    uso: "Elementos de perforación y tronadura, perforadoras, brocas, ANFO, tacos y Booster.",
+    cap: "Nada.",
+    seg: "Nada."
+  },
+  {
+    n: "Topografía", bx: 5527, by: 1144.9, bz: 13.3,
+    uso: "Instrumentos de medición, trípodes, niveles de ingeniero, estación total y GPS geodésico.",
+    cap: "Nada.",
+    seg: "Nada."
+  },
+  {
+    n: "Metalurgia", bx: 5526, by: 1155.6, bz: 14.6,
+    uso: "Elementos usados en metalurgia, tamices, bandejas, etc.",
+    cap: "Nada.",
+    seg: "Nada."
+  },
+  {
+    n: "Mineralogía", bx: 5512.7, by: 1126.8, bz: 13.5,
+    uso: "Rocas y minerales.",
+    cap: "Nada.",
+    seg: "Nada."
+  },
+  {
+    n: "Impresión", bx: 5501.4, by: 1117.2, bz: 10.5,
+    uso: "Plotters e impresora.",
+    cap: "1 impresora y 3 plotters.",
+    seg: "Nada."
+  },
+  {
+    n: "Columna de lixiviación", bx: 5518.1, by: 1132.5, bz: 17,
+    uso: "Extrae el cobre del mineral de forma líquida.",
+    cap: "Nada.",
+    seg: "Lentes de seguridad y guantes."
+  }
+];
+/* =================== FIN CONFIGURACIÓN =================== */
+
+const escena = document.querySelector("a-scene");
+const contenido = document.getElementById("contenido");
+const conjuntoGirado = document.getElementById("conjunto-girado");
+const modelo = document.getElementById("modelo");
+const objetivo = document.getElementById("objetivo");
+const panel = document.getElementById("panel");
+const camara = document.getElementById("cam");
+
+function estado(mensaje) {
+  document.getElementById("estado").textContent = mensaje;
+}
+
+function mostrar(i) {
+  const it = ITEMS[i];
+  if (!it) return;
+
+  document.getElementById("p-nombre").textContent = `${i + 1}. ${it.n}`;
+  document.getElementById("p-uso").textContent = it.uso;
+  document.getElementById("p-cap").textContent = it.cap;
+  document.getElementById("p-seg").textContent = it.seg;
+  document.getElementById("p-gen").textContent = GENERAL;
+  panel.style.display = "block";
+}
+
+document.getElementById("cerrar").addEventListener("click", () => {
+  panel.style.display = "none";
+});
+
+function crearPines() {
+  if (contenido.dataset.pinesCreados === "true") return;
+  contenido.dataset.pinesCreados = "true";
+
+  ITEMS.forEach((it, i) => {
+    const pin = document.createElement("a-entity");
+    pin.setAttribute("position", `${it.bx - 5504.95} ${it.bz - 7.5} ${-it.by + 1138.6}`);
+    pin.setAttribute("look-at", "#cam");
+
+    const bola = document.createElement("a-sphere");
+    bola.setAttribute("radius", RADIO_PIN);
+    bola.setAttribute("color", "#F39A24");
+    bola.setAttribute("material", "shader: flat");
+    bola.setAttribute("class", "clickable");
+    bola.dataset.pin = String(i);
+
+    // Compatibilidad con el evento click tradicional de A-Frame.
+    bola.addEventListener("click", (event) => {
+      event.stopPropagation();
+      mostrar(i);
+    });
+
+    const numero = document.createElement("a-text");
+    numero.setAttribute("value", String(i + 1));
+    numero.setAttribute("align", "center");
+    numero.setAttribute("color", "#202020");
+    numero.setAttribute("width", RADIO_PIN * 5);
+    numero.setAttribute("position", `0 0 ${RADIO_PIN + 0.05}`);
+
+    pin.appendChild(bola);
+    pin.appendChild(numero);
+    conjuntoGirado.appendChild(pin);
+
+    // Marca la malla 3D para poder reconocerla mediante raycasting táctil.
+    bola.addEventListener("object3dset", () => {
+      const mesh = bola.getObject3D("mesh");
+      if (mesh) mesh.userData.pinIndex = i;
+    });
+    const meshNow = bola.getObject3D("mesh");
+    if (meshNow) meshNow.userData.pinIndex = i;
+  });
+}
+
+function activarToqueEnMovil() {
+  const canvas = escena.canvas;
+  if (!canvas || canvas.dataset.toqueActivado === "true") return;
+  canvas.dataset.toqueActivado = "true";
+
+  const raycaster = new THREE.Raycaster();
+  const puntero = new THREE.Vector2();
+
+  canvas.addEventListener("pointerup", (event) => {
+    // Evita que un toque en el panel de información se interprete como toque 3D.
+    if (panel.contains(event.target)) return;
+    if (!escena.camera) return;
+
+    const rect = canvas.getBoundingClientRect();
+    puntero.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    puntero.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    raycaster.setFromCamera(puntero, escena.camera);
+
+    const intersecciones = raycaster.intersectObject(escena.object3D, true);
+    for (const interseccion of intersecciones) {
+      let objeto = interseccion.object;
+      while (objeto) {
+        if (Number.isInteger(objeto.userData.pinIndex)) {
+          mostrar(objeto.userData.pinIndex);
+          return;
+        }
+        objeto = objeto.parent;
+      }
+    }
+  });
+}
+
+modelo.addEventListener("model-loaded", () => {
+  estado("Maqueta cargada. Toca uno de los puntos naranjas para ver su información.");
+});
+
+modelo.addEventListener("model-error", (event) => {
+  console.error("Error al cargar modelo.glb:", event);
+  estado("No se pudo cargar modelo.glb. Revisa el archivo.");
+});
+
+objetivo.addEventListener("targetFound", () => {
+  estado("Marcador detectado. Toca un punto naranja para ver la información.");
+});
+
+objetivo.addEventListener("targetLost", () => {
+  estado("Marcador perdido. Vuelve a enfocar la tarjeta.");
+});
+
+escena.addEventListener("arReady", () => {
+  estado("Cámara lista. Apunta al marcador.");
+});
+
+escena.addEventListener("arError", (event) => {
+  console.error("Error de MindAR:", event);
+  estado("No se pudo iniciar la cámara. Revisa los permisos.");
+});
+
+function preparar() {
+  crearPines();
+  activarToqueEnMovil();
+  estado("Escena lista. Apunta al marcador.");
+}
+
+if (escena.hasLoaded) {
+  preparar();
+} else {
+  escena.addEventListener("loaded", preparar, { once: true });
+}
+</script>
+</body>
+</html>
